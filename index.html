@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Detector de Humor Anderson</title>
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <style>
+        body { margin: 0; background: #121212; color: white; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; }
+        #video-container { position: relative; border: 4px solid #333; border-radius: 10px; overflow: hidden; line-height: 0; }
+        canvas { position: absolute; top: 0; left: 0; }
+        #status { margin-top: 15px; padding: 10px 20px; background: #333; border-radius: 5px; font-size: 1.2rem; }
+        .aviso { color: #ffcc00; font-size: 0.9rem; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="video-container">
+        <video id="video" width="600" height="450" autoplay muted></video>
+    </div>
+    
+    <div id="status">Iniciando sistema...</div>
+    <div class="aviso" id="dica">Dica: Se demorar, verifique se permitiu a câmera no topo da tela.</div>
+
+    <script>
+        const video = document.getElementById('video');
+        const status = document.getElementById('status');
+
+        // Usando modelos hospedados em um servidor que aceita conexões externas (CDN)
+        const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models/';
+
+        async function setup() {
+            status.innerText = "Carregando 'Cérebro' da IA (Modelos)...";
+            
+            try {
+                // Carregamento sequencial para evitar erros de conexão
+                await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+                await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+                await faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL);
+                
+                status.innerText = "Modelos OK! Ligando câmera...";
+                startVideo();
+            } catch (err) {
+                status.innerText = "Erro ao carregar modelos. Tente atualizar a página.";
+                console.error("Erro detalhado:", err);
+            }
+        }
+
+        function startVideo() {
+            navigator.mediaDevices.getUserMedia({ video: {} })
+                .then(stream => {
+                    video.srcObject = stream;
+                    status.innerText = "Sistema Ativo: Analisando seu rosto...";
+                    document.getElementById('dica').style.display = 'none';
+                })
+                .catch(err => {
+                    status.innerText = "Erro: Câmera não permitida ou não encontrada.";
+                    console.error(err);
+                });
+        }
+
+        video.addEventListener('play', () => {
+            const canvas = faceapi.createCanvasFromMedia(video);
+            document.getElementById('video-container').append(canvas);
+            const displaySize = { width: video.width, height: video.height };
+            faceapi.matchDimensions(canvas, displaySize);
+
+            setInterval(async () => {
+                const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+                    .withFaceLandmarks()
+                    .withFaceExpressions();
+
+                const resizedDetections = faceapi.resizeResults(detections, displaySize);
+                canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+                
+                faceapi.draw.drawDetections(canvas, resizedDetections);
+                faceapi.draw.drawFaceExpressions(canvas, resizedDetections);
+
+                if (detections.length > 0) {
+                    const exp = detections[0].expressions;
+                    const maior = Object.keys(exp).reduce((a, b) => exp[a] > exp[b] ? a : b);
+                    
+                    const tradutor = { neutral: "Neutro", happy: "Feliz", sad: "Triste", angry: "Bravo", surprised: "Surpreso" };
+                    status.innerText = "Humor detectado: " + (tradutor[maior] || maior);
+                }
+            }, 200);
+        });
+
+        setup();
+    </script>
+</body>
+</html>
